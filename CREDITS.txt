@@ -1,0 +1,10 @@
+3D models from Sketchfab, all CC Attribution 4.0 (https://creativecommons.org/licenses/by/4.0/)
+hay_bales.glb               "Hay bales" by zbrojmistrz               https://sketchfab.com/3d-models/d6e087f9a2a9416c94918f0503943c17
+hay_bale.glb                "Hay bale" by NoodePoodle                https://sketchfab.com/3d-models/e01a6a0f9ed843279adfac2427c99679
+gray_big_rock.glb           "Gray Big Rock" by 3dhdscan              https://sketchfab.com/3d-models/70b586d54a1e46ab9398f25369a39df3
+stump_in_the_meadow_3.glb   "Stump in the meadow 3" by 3dhdscan      https://sketchfab.com/3d-models/e5317637f57d48b6ba0668cc7c074498
+boubin_stump.glb            "Boubín Stump" by 3dhdscan               https://sketchfab.com/3d-models/b968b5dc462148989cb87b072885da85
+small_wood_stack.glb        "Small wood stack" by matousekfoto       https://sketchfab.com/3d-models/003b7bc7b771476dafcf24b8b2a2ddaa
+wood_chopping_trunk_base.glb "Wood chopping trunk base" by matousekfoto https://sketchfab.com/3d-models/a8196d4889464ab7b5dfdbae60cfd708
+(moss_covered_rock_pile by thesidekick was tried and removed: too heavy)
+public/assets/anim/: Microsoft Rocketbox animations (MIT), github.com/microsoft/Microsoft-Rocketbox

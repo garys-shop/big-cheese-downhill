@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Big Cheese Downhill</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🧀</text></svg>">
+<script>window.CG_LOCAL = true</script>
+<script type="importmap">{"imports":{"three":"./three.module.js","three/addons/":"./addons/","cannon-es":"./cannon-es.js"}}</script>
+<style>
+/* Film look: no boxes, small light type straight on the picture, a soft shadow so it reads on grass and sky */
+*{box-sizing:border-box;margin:0}
+:root{--sans:"Avenir Next","Helvetica Neue",Helvetica,Arial,sans-serif;--dim:rgba(255,255,255,.62);--faint:rgba(255,255,255,.28);--gold:#f3c15a;--warn:#ff7a5c;--ok:#a8e58f;
+  --shadow:0 1px 2px rgba(0,0,0,.55),0 0 18px rgba(0,0,0,.35)}
+body{background:#0b0c0e;overflow:hidden;color:#fff;font:400 14px/1.45 var(--sans);user-select:none;-webkit-font-smoothing:antialiased}
+body>canvas{position:fixed;inset:0;width:100vw;height:100vh}#streaks{z-index:1;pointer-events:none}
+#hud,.screen{z-index:2}[hidden]{display:none!important}
+.num{font-variant-numeric:tabular-nums}
+.cap{font-size:10.5px;font-weight:600;letter-spacing:.22em;text-transform:uppercase;color:var(--dim)}
+
+/* ---------- In the race */
+#hud{position:fixed;inset:0;pointer-events:none;text-shadow:var(--shadow)}
+#bug{position:absolute;left:34px;top:28px;display:flex;align-items:baseline;gap:18px}
+#bug .pos{display:flex;align-items:baseline;gap:2px}
+#place{font-size:30px;font-weight:500;letter-spacing:-.01em}#of{font-size:13px;color:var(--dim)}
+#bug .info{display:flex;gap:14px;align-items:baseline}
+#time{font-size:13px;font-weight:500}#part{font-size:10.5px;font-weight:600;letter-spacing:.22em;text-transform:uppercase;color:var(--dim)}
+#rail{position:absolute;left:50%;top:34px;width:300px;transform:translateX(-50%)}
+#bar{display:block;width:100%;height:12px;filter:drop-shadow(0 1px 2px rgba(0,0,0,.5))}
+#chase{position:absolute;right:34px;top:30px;text-align:right;display:flex;gap:10px;align-items:baseline}
+#chase .k{font-size:10.5px;font-weight:600;letter-spacing:.22em;text-transform:uppercase;color:var(--gold)}
+#chaseV{font-size:13px;font-weight:500}
+#chase.got #chaseV{color:var(--gold)}
+#meter{position:absolute;left:50%;bottom:34px;transform:translateX(-50%);display:flex;align-items:center;gap:12px;opacity:0;transition:opacity .5s}
+#meter.show,#meter.low,#meter.out{opacity:1}
+#meter .k{font-size:10.5px;font-weight:600;letter-spacing:.22em;text-transform:uppercase;color:var(--dim);width:86px;text-align:right}
+#stam{display:flex;gap:2px}#stam b{width:7px;height:2px;background:var(--faint);transition:background .2s}
+#stam b.on{background:#fff}#meter.low #stam b.on{background:var(--gold)}#meter.out #stam b.on{background:var(--warn)}
+#meter.out .k{color:var(--warn)}
+#barge{font-size:10.5px;font-weight:600;letter-spacing:.18em;text-transform:uppercase;color:var(--faint);width:86px}
+#barge kbd{font:inherit;margin-right:6px}#barge.ready{color:var(--dim)}
+#up{position:absolute;left:50%;bottom:110px;transform:translateX(-50%);font-size:12px;font-weight:600;letter-spacing:.28em;text-transform:uppercase;color:var(--dim);transition:color .08s}
+#up.now{color:var(--ok);font-size:14px;letter-spacing:.32em}#up.miss{color:var(--warn)}
+#third{position:absolute;left:34px;bottom:34px;opacity:0;transform:translateY(6px);transition:opacity .5s,transform .5s}
+#third.show{opacity:1;transform:none}
+#thirdH{font-size:12px;font-weight:600;letter-spacing:.2em;text-transform:uppercase}#thirdS{font-size:12.5px;color:var(--dim);margin-top:2px}
+#count{position:absolute;left:0;right:0;top:36%;text-align:center;font-size:64px;font-weight:300;letter-spacing:.06em}
+#flash{position:absolute;left:0;right:0;top:26%;text-align:center;font-size:22px;font-weight:500;letter-spacing:.42em;text-transform:uppercase;transition:opacity .6s}
+#edge{position:absolute;inset:0;box-shadow:inset 0 0 220px 40px rgba(120,20,10,.55);opacity:0;transition:opacity .25s}
+#hud.caught #edge{box-shadow:inset 0 0 220px 40px rgba(243,193,90,.35)}
+.tag{position:absolute;transform:translate(-50%,-100%);font-size:10px;font-weight:600;letter-spacing:.16em;text-transform:uppercase;white-space:nowrap;color:var(--dim)}
+.tag.real{color:#fff}.tag.lead{color:var(--gold)}
+
+/* ---------- Menus */
+.screen{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:center;padding:56px 7vw;overflow:auto;text-shadow:0 1px 2px rgba(0,0,0,.4)}
+#title,#wait,#end,#err{background:linear-gradient(90deg,rgba(6,7,9,.72),rgba(6,7,9,.3) 42%,transparent 66%)}
+.panel{display:flex;flex-direction:column;gap:16px;align-items:flex-start;max-width:440px}
+h1{font-size:clamp(34px,4vw,52px);font-weight:500;line-height:1.02;letter-spacing:-.015em}
+h1 span{color:var(--gold)}
+.lede{font-size:14.5px;color:#d9dce0;max-width:380px}
+.join{display:flex;gap:10px;margin-top:6px;align-items:stretch}
+input{font:500 14px var(--sans);padding:11px 0;width:210px;background:none;color:#fff;border:0;border-bottom:1px solid rgba(255,255,255,.4);outline:none}
+input:focus{border-color:#fff}input::placeholder{color:var(--dim)}
+button{font:600 11px/1 var(--sans);letter-spacing:.22em;text-transform:uppercase;padding:13px 22px;background:#fff;color:#111;border:0;border-radius:999px;cursor:pointer;text-shadow:none}
+button:hover{background:var(--gold)}button.alt{background:none;color:#fff;box-shadow:inset 0 0 0 1px rgba(255,255,255,.45)}button.alt:hover{box-shadow:inset 0 0 0 1px #fff;background:none}
+button:focus-visible,input:focus-visible{outline:2px solid #fff;outline-offset:3px}
+.keys{display:grid;grid-template-columns:62px 1fr;gap:7px 12px;font-size:12.5px;color:var(--dim);margin-top:10px}
+.keys kbd{font:600 10.5px/1.6 var(--sans);letter-spacing:.12em;color:#fff;justify-self:start;white-space:nowrap}
+.keys b{color:#fff;font-weight:500}
+.big{font-size:28px;font-weight:500;letter-spacing:-.01em}
+#waitN{color:var(--dim)}#waitT{font-size:12px;font-weight:600;letter-spacing:.2em;text-transform:uppercase;color:var(--gold)}
+#endS{color:var(--dim);font-size:13px}
+table{border-collapse:collapse;width:100%;min-width:400px;font-size:12.5px}
+td{padding:7px 10px 7px 0;border-top:1px solid rgba(255,255,255,.12)}
+td:first-child{width:36px;color:var(--dim)}td.t{text-align:right;font-variant-numeric:tabular-nums}td.s{color:var(--dim);font-size:11.5px}
+tr.me td{color:var(--gold)}tr.me td.s{color:var(--gold)}
+.chz{color:var(--gold)}
+.pick{display:flex;align-items:center;gap:12px;margin-top:4px}.pick .cap{width:62px}
+.arrow{padding:7px 13px 9px;font-size:16px;letter-spacing:0}#who{min-width:56px;text-align:center;font-size:15px;font-weight:500}
+.credits{font-size:10.5px;line-height:1.5;color:rgba(255,255,255,.4);max-width:420px;margin-top:10px}
+</style></head><body>
+<div id="hud" hidden>
+ <div id="edge"></div>
+ <div id="bug"><div class="pos"><span id="place" class="num">–</span><span id="of">/51</span></div>
+  <div class="info"><span id="time" class="num">0.0</span><span id="part">The Meadow</span></div></div>
+ <div id="rail"><canvas id="bar" width="600" height="24"></canvas></div>
+ <div id="chase"><span class="k">Cheese</span><span id="chaseV" class="num">—</span></div>
+ <div id="flash"></div><div id="count"></div>
+ <div id="up" hidden></div>
+ <div id="meter"><span class="k" id="stamK">Stamina</span><div id="stam"></div><span id="barge"><kbd>E</kbd>Barge</span></div>
+ <div id="third"><div class="txt"><div id="thirdH"></div><div id="thirdS"></div></div></div>
+</div>
+
+<div class="screen" id="title"><form class="panel" id="form">
+ <span class="cap">51 runners · one cheese</span>
+ <h1>Big Cheese<br><span>Downhill</span></h1>
+ <p class="lede">A wheel of cheese, a hill that's nearly a cliff, and fifty other people with the same bad idea. Catch the cheese and you win outright. Otherwise, be first to the bottom.</p>
+ <div class="pick"><span class="cap">Runner</span><button type="button" class="alt arrow" id="prev" aria-label="Previous runner">‹</button><span id="who">Rob</span><button type="button" class="alt arrow" id="next" aria-label="Next runner">›</button></div>
+ <div class="join"><input id="name" maxlength="14" placeholder="Your name" aria-label="Your name" autocomplete="off"><button>Race</button></div>
+ <div class="keys">
+  <kbd>← →</kbd><span>Steer. The faster you go, the wider you turn.</span>
+  <kbd>↑</kbd><span><b>Sprint.</b> Burns stamina, three times faster down The Wall.</span>
+  <kbd>↓</kbd><span>Dig in: slow down and get your breath back.</span>
+  <kbd>E</kbd><span><b>Shoulder barge.</b> Catch someone with it and they go down.</span>
+  <kbd>SPACE</kbd><span>Jump. When you're down, press it as the prompt turns green to get straight back up.</span>
+  <kbd>M</kbd><span>Sound on / off</span>
+ </div>
+ <p class="credits">Characters and motion capture: Microsoft Rocketbox (MIT). Textures and sky: Poly Haven (CC0). Scanned props (CC BY 4.0) from Sketchfab: hay by zbrojmistrz and NoodePoodle; rocks and stumps by 3dhdscan; wood stack and chopping block by matousekfoto.</p>
+</form></div>
+<div class="screen" id="wait" hidden><div class="panel"><span class="cap">On the start line</span><div class="big">Off to the start…</div><div id="waitN"></div><div id="waitT"></div><button class="alt" id="cancel">Cancel</button></div></div>
+<div class="screen" id="end" hidden><div class="panel"><span id="endK" class="cap">Result</span><div class="big" id="endH"></div><div id="endS"></div><table id="endT"></table><div style="display:flex;gap:10px;margin-top:6px"><button id="again">Race again</button><button class="alt" id="home">Quit</button></div></div></div>
+<div class="screen" id="err" hidden><div class="panel"><div class="big">Connection lost</div><div style="color:var(--dim)">The game server isn't answering. Check that it's running, then reload.</div><button id="reload">Reload</button></div></div>
+<script type="module" src="./game.js"></script></body></html>
