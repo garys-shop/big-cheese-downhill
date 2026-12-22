@@ -29,7 +29,7 @@ for (const m of [1, -1]) {
 }
 
 const BLANK = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
-const manager = new T.LoadingManager();
+export const manager = new T.LoadingManager();
 manager.setURLModifier((u) => (/specular/i.test(u) ? BLANK : u.replace(/(opacity_color)\.tga$/i, '$1.png').replace(/\.tga$/i, '.jpg')));
 const loader = new FBXLoader(manager), templates = {};
 

@@ -71,8 +71,29 @@ td{padding:7px 10px 7px 0;border-top:1px solid rgba(255,255,255,.12)}
 td:first-child{width:36px;color:var(--dim)}td.t{text-align:right;font-variant-numeric:tabular-nums}td.s{color:var(--dim);font-size:11.5px}
 tr.me td{color:var(--gold)}tr.me td.s{color:var(--gold)}
 .chz{color:var(--gold)}
-.pick{display:flex;align-items:center;gap:12px;margin-top:4px}.pick .cap{width:62px}
-.arrow{padding:7px 13px 9px;font-size:16px;letter-spacing:0}#who{min-width:56px;text-align:center;font-size:15px;font-weight:500}
+/* Title: a character select. The runner stands centre stage; swipe or tap the sides to change. */
+#title{background:radial-gradient(ellipse 60% 70% at 50% 55%,transparent 40%,rgba(6,7,9,.55)),linear-gradient(transparent 55%,rgba(6,7,9,.75));padding:0;justify-content:space-between;touch-action:pan-y}
+#form{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:space-between;align-items:center;padding:max(28px,env(safe-area-inset-top)) 20px max(26px,env(safe-area-inset-bottom))}
+.top{text-align:center}.top h1{font-size:clamp(26px,3.4vw,42px);margin-top:4px}
+.side{position:absolute;top:50%;transform:translateY(-50%);width:64px;height:64px;padding:0;border-radius:50%;background:rgba(255,255,255,.1);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);box-shadow:inset 0 0 0 1px rgba(255,255,255,.35)}
+.side:hover{background:rgba(255,255,255,.22)}.side svg{width:26px;height:26px;fill:none;stroke:#fff;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;vertical-align:middle}
+#prev{left:max(4vw,14px)}#next{right:max(4vw,14px)}
+.bottom{display:flex;flex-direction:column;align-items:center;gap:14px;width:min(420px,100%)}
+.who{text-align:center}#who{font-size:clamp(40px,6vw,68px);font-weight:600;letter-spacing:-.02em;line-height:1;margin-top:4px;transition:transform .25s,opacity .25s}#who.swap{transform:translateY(8px);opacity:0}
+#dots{display:flex;gap:5px;justify-content:center;margin-top:10px}#dots i{width:5px;height:5px;border-radius:50%;background:rgba(255,255,255,.3)}#dots i.on{background:var(--gold);width:16px;border-radius:3px}
+.bottom .join{width:100%}.bottom input{flex:1;width:auto;text-align:center;font-size:16px}
+button.go{padding:16px 34px;font-size:13px;background:var(--gold);color:#1a1206}button.go:hover{background:#fff}
+button.link{background:none;color:var(--dim);padding:6px;letter-spacing:.18em;font-size:10.5px}button.link:hover{background:none;color:#fff}
+#how{position:fixed;inset:0;z-index:3;display:flex;align-items:center;justify-content:center;background:rgba(6,7,9,.7);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);padding:20px}
+.sheet{max-width:520px;display:flex;flex-direction:column;gap:12px;max-height:100%;overflow:auto}.sheet>button{align-self:flex-start}
+.keys.touch{display:none}@media (pointer:coarse){.keys.desk{display:none}.keys.touch{display:grid}.side{width:52px;height:52px}}
+#load{z-index:4;background:#0b0c0e;align-items:center;transition:opacity .6s}#load.done{opacity:0;pointer-events:none}
+#load .mid{display:flex;flex-direction:column;align-items:center;gap:14px}
+#loadBar{width:min(260px,60vw);height:2px;background:rgba(255,255,255,.15);overflow:hidden}#loadBar i{display:block;height:100%;width:0;background:var(--gold);transition:width .3s}
+#loadT{color:var(--dim)}
+@media (max-width:640px){#bug{left:18px;top:18px;gap:12px}#chase{right:18px;top:20px}#rail{top:auto;bottom:74px;width:70vw}#meter{bottom:28px}}
+@media (pointer:coarse){#barge{display:none}}
+#tap{position:fixed;inset:0;z-index:1;touch-action:none;display:none}@media (pointer:coarse){#tap.on{display:block}}
 .credits{font-size:10.5px;line-height:1.5;color:rgba(255,255,255,.4);max-width:420px;margin-top:10px}
 </style></head><body>
 <div id="hud" hidden>
@@ -87,23 +108,41 @@ tr.me td{color:var(--gold)}tr.me td.s{color:var(--gold)}
  <div id="third"><div class="txt"><div id="thirdH"></div><div id="thirdS"></div></div></div>
 </div>
 
-<div class="screen" id="title"><form class="panel" id="form">
- <span class="cap">51 runners · one cheese</span>
- <h1>Big Cheese<br><span>Downhill</span></h1>
- <p class="lede">A wheel of cheese, a hill that's nearly a cliff, and fifty other people with the same bad idea. Catch the cheese and you win outright. Otherwise, be first to the bottom.</p>
- <div class="pick"><span class="cap">Runner</span><button type="button" class="alt arrow" id="prev" aria-label="Previous runner">‹</button><span id="who">Rob</span><button type="button" class="alt arrow" id="next" aria-label="Next runner">›</button></div>
- <div class="join"><input id="name" maxlength="14" placeholder="Your name" aria-label="Your name" autocomplete="off"><button>Race</button></div>
- <div class="keys">
+<div class="screen" id="title"><form id="form">
+ <header class="top"><span class="cap">51 runners · one wheel of cheese</span><h1>Big Cheese <span>Downhill</span></h1></header>
+ <button type="button" class="side" id="prev" aria-label="Previous runner"><svg viewBox="0 0 24 24"><path d="M15 4 7 12l8 8"/></svg></button>
+ <button type="button" class="side" id="next" aria-label="Next runner"><svg viewBox="0 0 24 24"><path d="M9 4l8 8-8 8"/></svg></button>
+ <div class="bottom">
+  <div class="who"><span id="whoN" class="cap">01 / 14</span><div id="who">Rob</div><div id="dots"></div></div>
+  <div class="join"><input id="name" maxlength="14" placeholder="Your name" aria-label="Your name" autocomplete="off"><button class="go">Race</button></div>
+  <button type="button" class="link" id="howB">How to play</button>
+ </div>
+</form>
+<div id="how" hidden><div class="sheet">
+ <span class="cap">How to play</span>
+ <p class="lede">Fifty other people, one wheel of cheese and a hill that's nearly a cliff. Catch the cheese and you win outright. Otherwise, be first to the bottom.</p>
+ <div class="keys desk">
   <kbd>← →</kbd><span>Steer. The faster you go, the wider you turn.</span>
   <kbd>↑</kbd><span><b>Sprint.</b> Burns stamina, three times faster down The Wall.</span>
   <kbd>↓</kbd><span>Dig in: slow down and get your breath back.</span>
   <kbd>E</kbd><span><b>Shoulder barge.</b> Catch someone with it and they go down.</span>
   <kbd>SPACE</kbd><span>Jump. When you're down, press it as the prompt turns green to get straight back up.</span>
-  <kbd>M</kbd><span>Sound on / off</span>
+  <kbd>C · M</kbd><span>Camera · sound on/off</span>
+ </div>
+ <div class="keys touch">
+  <kbd>Hold</kbd><span><b>Sprint.</b> Touch and hold. Left side steers left, right side steers right, the middle runs straight.</span>
+  <kbd>Let go</kbd><span>Ease off and get your breath back.</span>
+  <kbd>Swipe ↑</kbd><span>Jump. When you're down, swipe as the prompt turns green to get straight back up.</span>
+  <kbd>Swipe ↓</kbd><span>Dig in and slow down.</span>
+  <kbd>2 fingers</kbd><span><b>Shoulder barge.</b></span>
  </div>
  <p class="credits">Characters and motion capture: Microsoft Rocketbox (MIT). Textures and sky: Poly Haven (CC0). Scanned props (CC BY 4.0) from Sketchfab: hay by zbrojmistrz and NoodePoodle; rocks and stumps by 3dhdscan; wood stack and chopping block by matousekfoto.</p>
-</form></div>
+ <button type="button" id="howX">Got it</button>
+</div></div>
+</div>
+<div class="screen" id="load"><div class="mid"><span class="cap">Big Cheese Downhill</span><div id="loadBar"><i></i></div><span id="loadT" class="cap">Loading the hill</span></div></div>
 <div class="screen" id="wait" hidden><div class="panel"><span class="cap">On the start line</span><div class="big">Off to the start…</div><div id="waitN"></div><div id="waitT"></div><button class="alt" id="cancel">Cancel</button></div></div>
 <div class="screen" id="end" hidden><div class="panel"><span id="endK" class="cap">Result</span><div class="big" id="endH"></div><div id="endS"></div><table id="endT"></table><div style="display:flex;gap:10px;margin-top:6px"><button id="again">Race again</button><button class="alt" id="home">Quit</button></div></div></div>
 <div class="screen" id="err" hidden><div class="panel"><div class="big">Connection lost</div><div style="color:var(--dim)">The game server isn't answering. Check that it's running, then reload.</div><button id="reload">Reload</button></div></div>
+<div id="tap"></div>
 <script type="module" src="./game.js"></script></body></html>

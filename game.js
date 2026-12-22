@@ -10,19 +10,21 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { makeYou, makeOther } from './people.js';
-import { loadPeople, CHOICES, muddy } from './realpeople.js';
+import { loadPeople, CHOICES, muddy, manager as peopleLoad } from './realpeople.js';
 import { LocalSocket } from './local.js';
 import { loadProps } from './props.js';
 import { makeRagdolls } from './ragdoll.js';
 const rag = makeRagdolls();
 
 const $ = (id) => document.getElementById(id);
-const show = (id) => { for (const s of ['title', 'wait', 'end', 'err']) $(s).hidden = s !== id; };
+const show = (id) => { for (const s of ['title', 'wait', 'end', 'err']) $(s).hidden = s !== id; $('tap').classList.toggle('on', id == null); };
 
 // ---------- 3D setup
 const renderer = new T.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
 renderer.toneMapping = T.AgXToneMapping; renderer.toneMappingExposure = 1.05; // film-like handling of bright sky and dark shade
-renderer.setPixelRatio(Math.min(devicePixelRatio, 1.25));
+const PHONE = matchMedia('(pointer:coarse)').matches; // phones and tablets: lighter settings so they can keep up
+const DPR = PHONE ? 1 : 1.25;
+renderer.setPixelRatio(Math.min(devicePixelRatio, DPR));
 setAniso(Math.min(8, renderer.capabilities.getMaxAnisotropy()));
 document.body.prepend(renderer.domElement);
 const scene = new T.Scene();
@@ -30,7 +32,7 @@ scene.background = new T.Color(FOG);
 scene.fog = new T.Fog(FOG, 110, 650);
 // Golden-hour sun with soft shadows; its shadow area travels with the runner
 const sun = new T.DirectionalLight(0xffd6a8, 4.6);
-sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03; sun.shadow.radius = 3;
+sun.castShadow = true; sun.shadow.mapSize.set(PHONE ? 1024 : 2048, PHONE ? 1024 : 2048); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03; sun.shadow.radius = 3;
 Object.assign(sun.shadow.camera, { left: -34, right: 34, top: 40, bottom: -40, near: 1, far: 140 });
 scene.add(sun, sun.target);
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFSoftShadowMap;
@@ -70,7 +72,7 @@ const sky = new T.Mesh(new T.SphereGeometry(640, 48, 24), new T.ShaderMaterial({
 }));
 sky.renderOrder = -1; sky.frustumCulled = false; sky.visible = false; scene.add(sky);
 // After the picture is drawn: a soft glow around the brightest light, then the film-like tone
-const target = new T.WebGLRenderTarget(1, 1, { type: T.HalfFloatType, samples: 2 });
+const target = new T.WebGLRenderTarget(1, 1, { type: T.HalfFloatType, samples: PHONE ? 0 : 2 });
 const composer = new EffectComposer(renderer, target), bloom = new UnrealBloomPass(new T.Vector2(1, 1), 0.12, 0.4, 3.5);
 // Last touch, like a camera lens: slightly warm grade, darker corners, a little fringing at the edges, fine film grain
 const lens = new ShaderPass({
@@ -95,20 +97,47 @@ function resize() {
   cam.aspect = innerWidth / Math.max(1, innerHeight); cam.updateProjectionMatrix();
 }
 addEventListener('resize', resize); resize();
+// Loading: a bar over everything until every picture is in, so nobody sees a black hill with bare trees
+const loads = { a: [0, 0], b: [0, 0] }; let shown = 0;
+const loadBar = () => { const d = loads.a[0] + loads.b[0], n = Math.max(1, loads.a[1] + loads.b[1]); shown = Math.max(shown, d / n); $('loadBar').firstChild.style.width = (shown * 100).toFixed(0) + '%'; };
+T.DefaultLoadingManager.onProgress = (u, d, n) => { loads.a = [d, n]; loadBar(); };
+peopleLoad.onProgress = (u, d, n) => { loads.b = [d, n]; loadBar(); };
 await Promise.all([loadPeople(), loadProps()]);
+$('loadT').textContent = 'Almost there';
+await new Promise((ok) => { // then wait for anything still on its way (ground, trees, sky)
+  const check = () => (loads.a[0] >= loads.a[1] && loads.b[0] >= loads.b[1] ? ok() : setTimeout(check, 200));
+  setTimeout(check, 400);
+});
 window.__dbg = { scene, cam, renderer, rag, get mine() { return mine; }, get G() { return G; } };
 // Who you are: picked on the title screen, remembered for next time
 let pickI = Math.max(0, CHOICES.findIndex(([n]) => n === localStorage.getItem('cg_who')));
 let mine = makeYou(CHOICES[pickI][0]); const others = Array.from({ length: FIELD - 1 }, (_, i) => makeOther(i)), theirs = others[0];
 for (const q of [mine, ...others]) { q.root.visible = q.shadow.visible = false; scene.add(q.root, q.shadow); }
+let turnIn = 0, turnDir = 1; // the new runner swings round into view
+$('dots').innerHTML = CHOICES.map(() => '<i></i>').join('');
+function label() {
+  $('who').textContent = CHOICES[pickI][1]; $('whoN').textContent = String(pickI + 1).padStart(2, '0') + ' / ' + CHOICES.length;
+  [...$('dots').children].forEach((d, k) => d.classList.toggle('on', k === pickI));
+}
 function choose(i) {
-  pickI = (i + CHOICES.length) % CHOICES.length; const [who, label] = CHOICES[pickI];
-  $('who').textContent = label; localStorage.setItem('cg_who', who);
+  turnDir = i < pickI ? -1 : 1;
+  pickI = (i + CHOICES.length) % CHOICES.length; const [who] = CHOICES[pickI];
+  localStorage.setItem('cg_who', who);
+  $('who').classList.add('swap'); setTimeout(() => { label(); $('who').classList.remove('swap'); }, 160);
   if (mine.who === who) return;
   scene.remove(mine.root, mine.shadow); mine = makeYou(who); mine.who = who; mine.mud = muddy(mine.real); scene.add(mine.root, mine.shadow);
+  turnIn = 1; tone(520, 780, 0.08, 0.05, 'triangle');
 }
-mine.who = CHOICES[pickI][0]; mine.mud = muddy(mine.real); $('who').textContent = CHOICES[pickI][1];
+mine.who = CHOICES[pickI][0]; mine.mud = muddy(mine.real); label();
 $('prev').onclick = () => choose(pickI - 1); $('next').onclick = () => choose(pickI + 1);
+// Swipe the runner left or right to change
+let swipeX = null;
+$('title').addEventListener('pointerdown', (e) => { if (e.target.closest('button,input')) return; swipeX = e.clientX; });
+$('title').addEventListener('pointerup', (e) => { if (swipeX == null) return; const dx = e.clientX - swipeX; swipeX = null; if (Math.abs(dx) > 40) choose(pickI + (dx < 0 ? 1 : -1)); });
+addEventListener('keydown', (e) => { if (G.phase === 'title' && $('how').hidden && e.target !== $('name')) { if (e.code === 'ArrowLeft') choose(pickI - 1); if (e.code === 'ArrowRight') choose(pickI + 1); } });
+$('howB').onclick = () => { $('how').hidden = false; }; $('howX').onclick = () => { $('how').hidden = true; };
+$('how').onclick = (e) => { if (e.target === $('how')) $('how').hidden = true; };
+const loadEl = $('load'); loadEl.classList.add('done'); setTimeout(() => { loadEl.hidden = true; }, 700);
 
 // ---------- Mud and grass kicked up by feet and falls
 const DUST = 500, dpos = new Float32Array(DUST * 3).fill(-1e4), dcol = new Float32Array(DUST * 3), dvel = new Float32Array(DUST * 3), dlife = new Float32Array(DUST);
@@ -267,6 +296,24 @@ addEventListener('keydown', (e) => {
 });
 addEventListener('keyup', (e) => { if (MAP[e.code]) keys &= ~MAP[e.code]; });
 addEventListener('blur', () => { keys = 0; });
+// Phones: only tapping. Hold to sprint (left third steers left, right third right, middle straight); swipe up = jump, swipe down = dig in, two fingers = barge
+const touches = new Map();
+function touchKeys() {
+  let k = 0;
+  for (const t of touches.values()) { k |= K.U; if (t.x < innerWidth / 3) k |= K.L; else if (t.x > (innerWidth * 2) / 3) k |= K.R; if (t.down) k |= K.D; }
+  if (touches.size >= 2) k |= K.B;
+  keys = (keys & K.J) | k;
+}
+const tap = $('tap');
+tap.addEventListener('pointerdown', (e) => { if (G.phase !== 'race' || !$('end').hidden) return; tap.setPointerCapture(e.pointerId); touches.set(e.pointerId, { x: e.clientX, y0: e.clientY, down: false }); touchKeys(); e.preventDefault(); });
+tap.addEventListener('pointermove', (e) => {
+  const t = touches.get(e.pointerId); if (!t) return;
+  const dy = e.clientY - t.y0;
+  if (dy < -45) { keys |= K.J; setTimeout(() => { keys &= ~K.J; }, 150); t.y0 = e.clientY; } // swipe up: jump / get up
+  t.down = dy > 45; t.x = e.clientX; touchKeys();
+});
+const lift = (e) => { touches.delete(e.pointerId); touchKeys(); };
+tap.addEventListener('pointerup', lift); tap.addEventListener('pointercancel', lift);
 try { $('name').value = localStorage.getItem('cheese-name') || ''; } catch {}
 $('form').onsubmit = (e) => {
   e.preventDefault(); audio();
@@ -376,14 +423,17 @@ function frame(now) {
     for (const q of others) q.root.visible = q.shadow.visible = false;
     // Title: the two runners at the top of the hill, seen from below against the sky
     const at = (x, d) => ({ x, d, y: baseHeight(c, x, d), v: 0, vx: 0, mode: RUN, flip: 0, spin: 0, wobble: 0 });
-    mine.root.visible = theirs.root.visible = true;
-    mine.detail(true, true); theirs.detail(true, true);
-    mine.pose(at(-0.35, 0.5), c, dt, t); theirs.pose(at(-1.2, -0.2), c, dt, t + 1);
-    mine.B.head.rotation.y = -0.2 + Math.sin(t * 0.5) * 0.12; theirs.B.head.rotation.y = 0.3 + Math.sin(t * 0.4 + 2) * 0.15;
-    world.cheese.position.set(-3.1, baseHeight(c, -3.1, -1.5) + 0.95, 1.5); world.cheese.rotation.set(0, 0.9, 0);
-    const sway = Math.sin(t * 0.25) * 0.35;
-    cam.position.set(0.5 + sway, 0.95, -3.3); cam.lookAt(0.12, 1.38, 0); light(0, 0, 0);
-    if (Math.abs(cam.fov - 46) > 0.1) { cam.fov = 46; cam.updateProjectionMatrix(); }
+    // Title: your runner alone, centre stage at the top of the hill, the cheese waiting behind
+    mine.root.visible = true; theirs.root.visible = theirs.shadow.visible = false;
+    mine.detail(true, true);
+    mine.pose(at(0, 0.5), c, dt, t);
+    turnIn = Math.min(1, Math.max(0, turnIn - Math.max(0, dt) * 2.2)); /* the very first frames can report a step back in time */ const e = turnIn * turnIn * (3 - 2 * turnIn);
+    mine.root.rotation.y = Math.PI - turnDir * e * 2.4 + Math.sin(t * 0.3) * 0.08; // faces us, with the whole course behind; swings round after a swap
+    mine.B.head.rotation.y = -0.1 + Math.sin(t * 0.5) * 0.12;
+    world.cheese.position.set(2.6, baseHeight(c, 2.6, 4.5) + 0.95, -4.5); world.cheese.rotation.set(0, 1.2, 0); // waiting a little way down the hill
+    const wide = cam.aspect < 1 ? 1.5 : 1, sway = Math.sin(t * 0.25) * 0.15, back = 3.4 * wide, gy = baseHeight(c, 0, 0.5 - back); // phones held upright: step back so the whole runner fits
+    cam.position.set(sway, Math.max(gy, baseHeight(c, 0, 0.5)) + 1.15, -(0.5 - back)); cam.lookAt(0, baseHeight(c, 0, 0.5) + (cam.aspect < 1 ? 0.85 : 0.95), -0.5); light(0, 0, -0.5);
+    if (Math.abs(cam.fov - 42) > 0.1) { cam.fov = 42; cam.updateProjectionMatrix(); }
     world.animate(t, 0); camPos = null;
     if (G.phase === 'wait') $('waitT').textContent = waitEnd - now > 500 ? 'Starting in ' + Math.ceil((waitEnd - now) / 1000) + 's' : '';
   } else if (G.result && replay.clip) {
@@ -394,7 +444,7 @@ function frame(now) {
     // Smooth between fixed game steps
     const frac = s.tick ? Math.min(1, Math.max(0, ((now - startAt) / 1000) * TICK - s.tick)) / TICK : 0;
     const view = { ...s, x: s.x + s.vx * frac, d: s.d + s.v * frac, y: s.y + (s.mode === AIR ? s.vy : s.tick ? (baseHeight(c, s.x, s.d + 0.5) - baseHeight(c, s.x, s.d - 0.5)) * s.v : 0) * frac };
-    mine.root.visible = true; mine.detail(true, true); mine.pose(view, c, dt, t, s.finish); rag.track(mine, view, c, true, true);
+    mine.root.rotation.y = 0; mine.root.visible = true; mine.detail(true, true); mine.pose(view, c, dt, t, s.finish); rag.track(mine, view, c, true, true);
     let ahead = 0, best = -1e9; const mark = s.finish ? 0 : s.d - s.d0; leader = null;
     for (const q of pack) {
       const o = locate(q, s.tick + frac * TICK), dz = o.d - view.d, prog = o.finish ? 1e6 - o.finish : o.d - q.s.d0;
@@ -467,7 +517,7 @@ function frame(now) {
     roll = lerp(roll, s.finish ? 0 : -(s.vx || 0) * 0.016 + (down ? Math.sin(t * 3) * 0.08 : 0), 1 - Math.exp(-6 * dt));
     cam.rotateZ(roll);
     punch = Math.max(0, punch - dt * 3);
-    const fov = Math.min(80, 60 + Math.max(0, s.v - 10) * 1.3) + (s.barge > 0 ? 3 : 0) - punch * 9;
+    const fov = (Math.min(80, 60 + Math.max(0, s.v - 10) * 1.3) + (s.barge > 0 ? 3 : 0) - punch * 9) * (cam.aspect < 1 ? 1.3 : 1); // phones held upright see a wider slice
     if (Math.abs(cam.fov - fov) > 0.05) { cam.fov = lerp(cam.fov, fov, 1 - Math.exp(-4 * dt)); cam.updateProjectionMatrix(); }
     // Entering a new part of the hill
     while (part < PARTS.length - 1 && s.d >= PARTS[part + 1].d) { part++; if (!s.finish) { third(PARTS[part].name, part === 1 ? 'Nearly a cliff. Sprinting here burns stamina three times faster.' : 'Bumpy and losing pace: the cheese is slowing. Go get it.', 3200); if (part === 1) [330, 247].forEach((f, i) => tone(f, f, 0.3, 0.12, 'square', i * 0.2)); } }
@@ -497,7 +547,7 @@ function frame(now) {
   if (now > nextScale) {
     nextScale = now + 2000;
     const want = frameMs > 19 ? scaleK - 0.1 : frameMs < 12.5 ? scaleK + 0.05 : scaleK, k2 = Math.max(0.65, Math.min(1, want));
-    if (Math.abs(k2 - scaleK) > 0.01) { scaleK = k2; renderer.setPixelRatio(Math.min(devicePixelRatio, 1.25) * scaleK); resize(); }
+    if (Math.abs(k2 - scaleK) > 0.01) { scaleK = k2; renderer.setPixelRatio(Math.min(devicePixelRatio, DPR) * scaleK); resize(); }
   }
   perf.logic += (c1 - c0 - perf.logic) * k; perf.cpu += (c2 - c0 - perf.cpu) * k; perf.calls += (renderer.info.render.calls - perf.calls) * k; perf.tris += (renderer.info.render.triangles - perf.tris) * k;
 }
