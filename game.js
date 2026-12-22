@@ -12,6 +12,7 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { makeYou, makeOther } from './people.js';
 import { loadPeople, CHOICES, muddy, manager as peopleLoad } from './realpeople.js';
 import { LocalSocket } from './local.js';
+import { initKTX } from './ktx.js';
 import { loadProps } from './props.js';
 import { makeRagdolls } from './ragdoll.js';
 const rag = makeRagdolls();
@@ -21,6 +22,7 @@ const show = (id) => { for (const s of ['title', 'wait', 'end', 'err']) $(s).hid
 
 // ---------- 3D setup
 const renderer = new T.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
+initKTX(renderer);
 renderer.toneMapping = T.AgXToneMapping; renderer.toneMappingExposure = 1.05; // film-like handling of bright sky and dark shade
 const PHONE = matchMedia('(pointer:coarse)').matches; // phones and tablets: lighter settings so they can keep up
 const DPR = PHONE ? 1 : 1.25;

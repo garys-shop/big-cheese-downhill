@@ -2,6 +2,7 @@
 // The game still moves its simple invisible skeleton exactly as before. Every frame those movements
 // are copied onto the realistic skeleton, so running, wobbling and cartwheels look the same as always.
 import * as T from 'three';
+import { KTX, ktx } from './ktx.js';
 import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 
@@ -30,7 +31,11 @@ for (const m of [1, -1]) {
 
 const BLANK = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
 export const manager = new T.LoadingManager();
-manager.setURLModifier((u) => (/specular/i.test(u) ? BLANK : u.replace(/(opacity_color)\.tga$/i, '$1.png').replace(/\.tga$/i, '.jpg')));
+manager.setURLModifier((u) => (/specular/i.test(u) ? BLANK : KTX ? u.replace(/\.tga$/i, '.ktx2') : u.replace(/(opacity_color)\.tga$/i, '$1.png').replace(/\.tga$/i, '.jpg')));
+if (KTX) { // their pictures come in compressed for the graphics card
+  const plain = new T.TextureLoader();
+  manager.addHandler(/\.tga$/i, { path: '', setPath(p) { this.path = p ?? ''; return this; }, load(f) { const u = manager.resolveURL(this.path + f); return u.startsWith('data:') ? plain.load(u) : ktx(u); } });
+}
 const loader = new FBXLoader(manager), templates = {};
 
 function material(m) {
